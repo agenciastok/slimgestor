@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { addDays, clientStatus, convert, daysInMonth, displayDate, localDay, monthKey, todayISO } from "@/lib/billing";
+import { addDays, clientStatus, convert, daysInMonth, displayDate, localDay, monthKey, resellerPlanLabel, todayISO } from "@/lib/billing";
 import { useApp } from "@/lib/store";
 import { BrazilMap } from "@/components/brazil-map";
 import { Money } from "@/components/money";
@@ -111,7 +111,7 @@ export default function DashboardPage() {
             .map((reseller) => ({
               key: reseller.id,
               title: reseller.name,
-              detail: reseller.due_date && reseller.due_date < today ? `Venceu em ${displayDate(reseller.due_date)}` : `Vence em ${displayDate(reseller.due_date)}`,
+              detail: [reseller.plan_kind ? resellerPlanLabel(reseller.plan_kind) : "", reseller.due_date && reseller.due_date < today ? `Venceu em ${displayDate(reseller.due_date)}` : `Vence em ${displayDate(reseller.due_date)}`].filter(Boolean).join(" · "),
               amount: reseller.price,
               currency: reseller.currency,
             }))}

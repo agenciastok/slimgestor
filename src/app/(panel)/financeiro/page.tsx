@@ -102,9 +102,10 @@ export default function FinancePage() {
       return sum + net - serverCost;
     }, 0) : 0;
     const resellerTotal = origin === "revendas" || origin === "ambos" ? resellers.reduce((sum, reseller) => {
-      if (reseller.price <= 0 || !reseller.due_date) return sum;
-      const months = creditCycles(plans.find((plan) => plan.id === reseller.plan_id)?.duration_months);
-      const amount = convert(reseller.price * (12 / months), reseller.currency, currency, rate);
+      if (reseller.price <= 0) return sum;
+      if (reseller.plan_kind !== "ilimitado" && !reseller.due_date) return sum;
+      const times = reseller.plan_kind === "pre_pago" ? 1 : 12;
+      const amount = convert(reseller.price * times, reseller.currency, currency, rate);
       return sum + (reseller.value_direction === "saida" ? -amount : amount);
     }, 0) : 0;
     const billTotal = origin === "contas" || origin === "ambos" ? bills.reduce((sum, bill) => {

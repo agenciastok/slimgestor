@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Plus, Store } from "lucide-react";
-import { displayDate } from "@/lib/billing";
+import { displayDate, RESELLER_PLANS, resellerPlanLabel } from "@/lib/billing";
 import { useApp } from "@/lib/store";
-import type { Currency, Reseller, TxDirection } from "@/lib/types";
+import type { Currency, Reseller, ResellerPlan, TxDirection } from "@/lib/types";
 import { Money } from "@/components/money";
 import { Button, ConfirmDialog, Field, Modal, PageHeader, fieldClass } from "@/components/ui";
 
@@ -15,7 +15,7 @@ const emptyDraft = (): Draft => ({
   phone: "",
   username: "",
   server_id: null,
-  plan_id: null,
+  plan_kind: null,
   due_date: "",
   price: 0,
   currency: "BRL",
@@ -24,23 +24,9 @@ const emptyDraft = (): Draft => ({
 });
 
 export default function ResellersPage() {
-  const { resellers, servers, plans, saveReseller, deleteReseller, saving } = useApp();
+  const { resellers, servers, saveReseller, deleteReseller, saving } = useApp();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removingId, setRemovingId] = useState<number | null>(null);
-
-  function choosePlan(planId: string) {
-    const plan = plans.find((item) => String(item.id) === planId);
-    setDraft((current) =>
-      current
-        ? {
-            ...current,
-            plan_id: planId ? Number(planId) : null,
-            price: plan ? plan.price : current.price,
-            currency: plan ? plan.currency : current.currency,
-          }
-        : current,
-    );
-  }
 
   return (
     <div>
@@ -74,7 +60,7 @@ export default function ResellersPage() {
                 <td>{reseller.phone || "—"}</td>
                 <td>{reseller.username || "—"}</td>
                 <td>{servers.find((item) => item.id === reseller.server_id)?.name ?? "—"}</td>
-                <td>{plans.find((item) => item.id === reseller.plan_id)?.name ?? "—"}</td>
+                <td>{resellerPlanLabel(reseller.plan_kind)}</td>
                 <td>{reseller.due_date ? displayDate(reseller.due_date) : "Sem vencimento"}</td>
                 <td>
                   {reseller.price > 0 ? (
@@ -119,14 +105,14 @@ export default function ResellersPage() {
               </select>
             </Field>
             <Field label="Plano">
-              <select className={fieldClass} value={draft.plan_id ?? ""} onChange={(event) => choosePlan(event.target.value)}>
+              <select className={fieldClass} value={draft.plan_kind ?? ""} onChange={(event) => setDraft({ ...draft, plan_kind: event.target.value ? event.target.value as ResellerPlan : null })}>
                 <option value="">Nenhum</option>
-                {plans.filter((plan) => plan.active || plan.id === draft.plan_id).map((plan) => (
-                  <option key={plan.id} value={plan.id}>{plan.name}</option>
+                {RESELLER_PLANS.map((plan) => (
+                  <option key={plan.id} value={plan.id}>{plan.label}</option>
                 ))}
               </select>
             </Field>
-            <Field label="Vencimento" hint="Deixe em branco se esta revenda não vence.">
+            <Field label="Vencimento" hint={draft.plan_kind === "ilimitado" ? "O ilimitado pode ficar sem vencimento." : "Deixe em branco se esta revenda não vence."}>
               <input className={fieldClass} type="date" value={draft.due_date ?? ""} onChange={(event) => setDraft({ ...draft, due_date: event.target.value })} />
             </Field>
             <Field label="Valor">

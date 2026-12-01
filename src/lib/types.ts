@@ -196,13 +196,15 @@ export type Transaction = {
   occurred_at: string;
 };
 
+export type ResellerPlan = "mensalista" | "pre_pago" | "ilimitado";
+
 export type Reseller = {
   id: number;
   name: string;
   phone: string;
   username: string;
   server_id: number | null;
-  plan_id: number | null;
+  plan_kind: ResellerPlan | null;
   due_date: string | null;
   price: number;
   currency: Currency;

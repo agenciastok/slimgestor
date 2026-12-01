@@ -214,13 +214,14 @@ function mapTx(row: Row): Transaction {
 }
 
 function mapReseller(row: Row): Reseller {
+  const planKind = str(row.plan_kind);
   return {
     id: num(row.id),
     name: str(row.name),
     phone: str(row.phone),
     username: str(row.username),
     server_id: idOrNull(row.server_id),
-    plan_id: idOrNull(row.plan_id),
+    plan_kind: planKind === "mensalista" || planKind === "pre_pago" || planKind === "ilimitado" ? planKind : null,
     due_date: dateOrNull(row.due_date),
     price: num(row.price),
     currency: (str(row.currency) || "BRL") as Currency,
@@ -753,7 +754,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             phone: input.phone.trim(),
             username: input.username.trim(),
             server_id: input.server_id,
-            plan_id: input.plan_id,
+            plan_kind: input.plan_kind,
+            plan_id: null,
             due_date: input.due_date || null,
             price: input.price || 0,
             currency: input.currency,
@@ -774,7 +776,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 owner_id: user.id,
                 reseller_id: saved.id,
                 server_id: saved.server_id,
-                plan_id: saved.plan_id,
                 direction: saved.value_direction,
                 category: "revenda",
                 amount: saved.price,

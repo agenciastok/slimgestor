@@ -1,4 +1,4 @@
-import type { ClientStatus, Currency } from "./types";
+import type { ClientStatus, Currency, ResellerPlan } from "./types";
 
 export function formatDate(d: Date) {
   const y = d.getFullYear();
@@ -155,6 +155,16 @@ export const STATUS_LABEL: Record<ClientStatus, string> = {
   teste: "Teste",
   arquivado: "Arquivado",
 };
+
+export const RESELLER_PLANS: { id: ResellerPlan; label: string }[] = [
+  { id: "mensalista", label: "Mensalista" },
+  { id: "pre_pago", label: "Pré pago" },
+  { id: "ilimitado", label: "Ilimitado" },
+];
+
+export function resellerPlanLabel(kind?: ResellerPlan | null) {
+  return RESELLER_PLANS.find((item) => item.id === kind)?.label ?? "—";
+}
 
 export const CATEGORY_LABEL = {
   novo_cliente: "Novo cliente",
