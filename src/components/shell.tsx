@@ -71,6 +71,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { settings, saveSettings, saving } = useApp();
   const [open, setOpen] = useState(false);
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
   const code = user?.id.slice(0, 6).toUpperCase();
   const currency = settings?.preferred_currency ?? "BRL";
 
@@ -82,6 +83,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
   async function setCurrency(next: "BRL" | "EUR") {
     if (!settings || next === currency) return;
     await saveSettings({ preferred_currency: next });
+  }
+
+  async function saveRate(event: React.FormEvent) {
+    event.preventDefault();
+    const next = Number((rateDraft ?? "").replace(",", "."));
+    if (!Number.isFinite(next) || next <= 0) return;
+    await saveSettings({ eur_to_brl: next });
+    setRateDraft(null);
   }
 
   const nav = (
@@ -140,7 +149,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <img src="/logo.png" alt="SLIM GESTOR" className="h-10 w-auto" />
             </div>
             <div className="text-xs text-slate-500">
-              Cotação 1 EUR = {formatMoney(settings?.eur_to_brl ?? 6.2, "BRL")}
+              {rateDraft === null ? (
+                <button
+                  className="rounded-lg px-2 py-1 hover:bg-white/5"
+                  title="Alterar a cotação do euro"
+                  onClick={() => setRateDraft(String(settings?.eur_to_brl ?? 6.2))}
+                >
+                  Cotação 1 EUR = {formatMoney(settings?.eur_to_brl ?? 6.2, "BRL")}
+                </button>
+              ) : (
+                <form className="flex items-center gap-2" onSubmit={saveRate}>
+                  <span>1 EUR =</span>
+                  <input
+                    autoFocus
+                    className="w-24 rounded-lg border border-white/10 bg-[#0b1324] px-2 py-1 text-slate-100 outline-none focus:border-cyan-300/70"
+                    inputMode="decimal"
+                    value={rateDraft}
+                    onChange={(event) => setRateDraft(event.target.value)}
+                  />
+                  <button className="rounded-lg bg-cyan-400 px-2 py-1 font-semibold text-slate-950" disabled={saving} type="submit">
+                    Salvar
+                  </button>
+                  <button className="rounded-lg px-2 py-1 hover:bg-white/5" type="button" onClick={() => setRateDraft(null)}>
+                    Cancelar
+                  </button>
+                </form>
+              )}
             </div>
             <div className="ml-auto flex items-center gap-2">
               <div className="flex rounded-xl border border-white/10 bg-white/5 p-1 text-xs font-semibold">
