@@ -163,6 +163,7 @@ export const CATEGORY_LABEL = {
   manual: "Lançamento manual",
   ativacao_app: "Custo de ativação",
   revenda: "Revenda",
+  conta: "Conta",
 };
 
 export const TEMPLATE_LABEL = {

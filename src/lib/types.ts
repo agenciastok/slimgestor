@@ -14,7 +14,12 @@ export type TxCategory =
   | "custo_servidor"
   | "manual"
   | "ativacao_app"
-  | "revenda";
+  | "revenda"
+  | "conta";
+
+export type BillKind = "recorrente" | "unica";
+
+export type BillStatus = "pendente" | "pago";
 
 export type BillingTemplate =
   | "apos_vencimento"
@@ -179,6 +184,7 @@ export type Transaction = {
   id: number;
   client_id: number | null;
   reseller_id: number | null;
+  bill_id: number | null;
   server_id: number | null;
   plan_id: number | null;
   product_id: number | null;
@@ -202,6 +208,18 @@ export type Reseller = {
   currency: Currency;
   value_direction: TxDirection;
   value_note: string;
+};
+
+export type Bill = {
+  id: number;
+  name: string;
+  kind: BillKind;
+  direction: TxDirection;
+  amount: number;
+  currency: Currency;
+  due_date: string | null;
+  status: BillStatus;
+  notes: string;
 };
 
 export type BillingRule = {

@@ -9,7 +9,7 @@ import { Money } from "@/components/money";
 import { Badge, Button, ConfirmDialog, Field, Modal, PageHeader, Stat, fieldClass } from "@/components/ui";
 
 export default function FinancePage() {
-  const { transactions, clients, resellers, products, plans, servers, settings, addTransaction, deleteTransactions, saving } = useApp();
+  const { transactions, clients, resellers, bills, products, plans, servers, settings, addTransaction, deleteTransactions, saving } = useApp();
   const [from, setFrom] = useState(todayISO().slice(0, 8) + "01");
   const [to, setTo] = useState(todayISO());
   const [direction, setDirection] = useState("todas");
@@ -35,8 +35,11 @@ export default function FinancePage() {
       if (from && day < from) return false;
       if (to && day > to) return false;
       if (direction !== "todas" && item.direction !== direction) return false;
-      if (origin === "clientes" && (item.reseller_id != null || item.category === "revenda")) return false;
-      if (origin === "revendas" && item.reseller_id == null && item.category !== "revenda") return false;
+      const isReseller = item.reseller_id != null || item.category === "revenda";
+      const isBill = item.bill_id != null || item.category === "conta";
+      if (origin === "clientes" && (isReseller || isBill)) return false;
+      if (origin === "revendas" && !isReseller) return false;
+      if (origin === "contas" && !isBill) return false;
       if (productId && String(item.product_id) !== productId) return false;
       if (search && !`${item.description}`.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
@@ -71,28 +74,46 @@ export default function FinancePage() {
       }, 0);
   }
 
+  function billProjection(days: number) {
+    const start = todayISO();
+    const end = addDays(start, days);
+    return bills
+      .filter((bill) => bill.status === "pendente" && bill.due_date && bill.due_date >= start && bill.due_date <= end)
+      .reduce((sum, bill) => {
+        const amount = convert(bill.amount, bill.currency, currency, rate);
+        return sum + (bill.direction === "saida" ? -amount : amount);
+      }, 0);
+  }
+
   function projection(days: number) {
-    const clientsPart = origin === "revendas" ? 0 : clientProjection(days);
-    const resellersPart = origin === "clientes" ? 0 : resellerProjection(days);
-    return clientsPart + resellersPart;
+    const clientsPart = origin === "clientes" || origin === "ambos" ? clientProjection(days) : 0;
+    const resellersPart = origin === "revendas" || origin === "ambos" ? resellerProjection(days) : 0;
+    const billsPart = origin === "contas" || origin === "ambos" ? billProjection(days) : 0;
+    return clientsPart + resellersPart + billsPart;
   }
 
   function annual() {
-    const clientTotal = origin === "revendas" ? 0 : clients.filter((client) => !client.archived).reduce((sum, client) => {
+    const clientTotal = origin === "clientes" || origin === "ambos" ? clients.filter((client) => !client.archived).reduce((sum, client) => {
       const months = creditCycles(plans.find((plan) => plan.id === client.plan_id)?.duration_months);
       const renewals = 12 / months;
       const net = convert(netAmount(client) * renewals, client.currency, currency, rate);
       const server = servers.find((item) => item.id === client.server_id);
       const serverCost = server ? convert(server.renewal_cost * 12, server.cost_currency, currency, rate) : 0;
       return sum + net - serverCost;
-    }, 0);
-    const resellerTotal = origin === "clientes" ? 0 : resellers.reduce((sum, reseller) => {
+    }, 0) : 0;
+    const resellerTotal = origin === "revendas" || origin === "ambos" ? resellers.reduce((sum, reseller) => {
       if (reseller.price <= 0 || !reseller.due_date) return sum;
       const months = creditCycles(plans.find((plan) => plan.id === reseller.plan_id)?.duration_months);
       const amount = convert(reseller.price * (12 / months), reseller.currency, currency, rate);
       return sum + (reseller.value_direction === "saida" ? -amount : amount);
-    }, 0);
-    return clientTotal + resellerTotal;
+    }, 0) : 0;
+    const billTotal = origin === "contas" || origin === "ambos" ? bills.reduce((sum, bill) => {
+      if (bill.amount <= 0) return sum;
+      const times = bill.kind === "recorrente" ? 12 : bill.status === "pendente" ? 1 : 0;
+      const amount = convert(bill.amount * times, bill.currency, currency, rate);
+      return sum + (bill.direction === "saida" ? -amount : amount);
+    }, 0) : 0;
+    return clientTotal + resellerTotal + billTotal;
   }
 
   return (
@@ -119,6 +140,7 @@ export default function FinancePage() {
           <option value="ambos">Ambos</option>
           <option value="clientes">Clientes</option>
           <option value="revendas">Revendas</option>
+          <option value="contas">Contas</option>
         </select>
         <select className={fieldClass} value={direction} onChange={(event) => setDirection(event.target.value)}>
           <option value="todas">Todas</option>
@@ -164,9 +186,11 @@ export default function FinancePage() {
                 <td className="py-3">
                   <div className="text-white">{item.description}</div>
                   <div className="text-xs text-slate-500">
-                    {item.reseller_id
-                      ? resellers.find((reseller) => reseller.id === item.reseller_id)?.name ?? "Revenda"
-                      : clients.find((client) => client.id === item.client_id)?.name ?? ""}
+                    {item.bill_id
+                      ? bills.find((bill) => bill.id === item.bill_id)?.name ?? "Conta"
+                      : item.reseller_id
+                        ? resellers.find((reseller) => reseller.id === item.reseller_id)?.name ?? "Revenda"
+                        : clients.find((client) => client.id === item.client_id)?.name ?? ""}
                   </div>
                 </td>
                 <td><Badge tone={item.direction === "entrada" ? "green" : "rose"}>{item.direction === "entrada" ? "Entrada" : "Saída"}</Badge></td>

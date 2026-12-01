@@ -2,10 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./auth";
-import { addDays, creditCycles, monthKey, netAmount, nextDue, sha256, todayISO } from "./billing";
+import { addDays, addMonths, creditCycles, monthKey, netAmount, nextDue, sha256, todayISO } from "./billing";
 import { db } from "./supabase";
 import type {
   AppItem,
+  Bill,
   BillingRule,
   BillingTemplate,
   Client,
@@ -197,11 +198,12 @@ function mapTx(row: Row): Transaction {
     id: num(row.id),
     client_id: idOrNull(row.client_id),
     reseller_id: idOrNull(row.reseller_id),
+    bill_id: idOrNull(row.bill_id),
     server_id: idOrNull(row.server_id),
     plan_id: idOrNull(row.plan_id),
     product_id: idOrNull(row.product_id),
     direction: str(row.direction) === "saida" ? "saida" : "entrada",
-    category: ["novo_cliente", "renovacao", "custo_servidor", "manual", "ativacao_app", "revenda"].includes(category)
+    category: ["novo_cliente", "renovacao", "custo_servidor", "manual", "ativacao_app", "revenda", "conta"].includes(category)
       ? category
       : "manual",
     amount: num(row.amount),
@@ -224,6 +226,20 @@ function mapReseller(row: Row): Reseller {
     currency: (str(row.currency) || "BRL") as Currency,
     value_direction: str(row.value_direction) === "saida" ? "saida" : "entrada",
     value_note: str(row.value_note),
+  };
+}
+
+function mapBill(row: Row): Bill {
+  return {
+    id: num(row.id),
+    name: str(row.name),
+    kind: str(row.kind) === "unica" ? "unica" : "recorrente",
+    direction: str(row.direction) === "entrada" ? "entrada" : "saida",
+    amount: num(row.amount),
+    currency: (str(row.currency) || "BRL") as Currency,
+    due_date: dateOrNull(row.due_date),
+    status: str(row.status) === "pago" ? "pago" : "pendente",
+    notes: str(row.notes),
   };
 }
 
@@ -295,6 +311,7 @@ type AppApi = {
   rules: BillingRule[];
   clients: Client[];
   resellers: Reseller[];
+  bills: Bill[];
   transactions: Transaction[];
   refresh: () => Promise<void>;
   unlock: (pin: string) => Promise<boolean>;
@@ -317,6 +334,9 @@ type AppApi = {
   saveClient: (input: ClientInput, id?: number) => Promise<void>;
   saveReseller: (input: Omit<Reseller, "id"> & { id?: number }) => Promise<void>;
   deleteReseller: (id: number) => Promise<void>;
+  saveBill: (input: Omit<Bill, "id"> & { id?: number }) => Promise<void>;
+  deleteBill: (id: number) => Promise<void>;
+  payBill: (id: number) => Promise<void>;
   archiveClients: (ids: number[], archived: boolean) => Promise<void>;
   deleteClients: (ids: number[]) => Promise<void>;
   renewClient: (id: number, opts: { due: string; invoice: InvoiceStatus; planId?: number }) => Promise<Client>;
@@ -347,6 +367,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [rules, setRules] = useState<BillingRule[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [resellers, setResellers] = useState<Reseller[]>([]);
+  const [bills, setBills] = useState<Bill[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const snap = useRef<Snapshot>({ servers: [], apps: [], clients: [], plans: [], transactions: [] });
   snap.current = { servers, apps, clients, plans, transactions };
@@ -364,7 +385,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       { onConflict: "owner_id,code", ignoreDuplicates: true },
     );
     raise(seededLines.error);
-    const [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, resellerRes, txRes] =
+    const [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, resellerRes, billRes, txRes] =
       await Promise.all([
         client.from("gs_servers").select("*").order("name"),
         client.from("gs_products").select("*").order("name"),
@@ -376,9 +397,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         client.from("gs_billing_rules").select("*").order("offset_days"),
         client.from("gs_clients").select("*").order("created_at", { ascending: false }).limit(3000),
         client.from("gs_resellers").select("*").order("name"),
+        client.from("gs_bills").select("*").order("due_date"),
         client.from("gs_transactions").select("*").order("occurred_at", { ascending: false }).limit(5000),
       ]);
-    for (const result of [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, resellerRes, txRes]) {
+    for (const result of [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, resellerRes, billRes, txRes]) {
       raise(result.error);
     }
     let templateRows = (templateRes.data ?? []) as Row[];
@@ -410,6 +432,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRules(((ruleRes.data ?? []) as Row[]).map(mapRule));
     setClients(((clientRes.data ?? []) as Row[]).map(mapClient));
     setResellers(((resellerRes.data ?? []) as Row[]).map(mapReseller));
+    setBills(((billRes.data ?? []) as Row[]).map(mapBill));
     setTransactions(((txRes.data ?? []) as Row[]).map(mapTx));
     setError("");
   }, [ownerId]);
@@ -574,6 +597,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       rules,
       clients,
       resellers,
+      bills,
       transactions,
       refresh,
       unlock: async (pin: string) => {
@@ -762,6 +786,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }, input.id ? "Revenda atualizada" : "Revenda criada"),
       deleteReseller: (id) =>
         run(async () => raise((await db().from("gs_resellers").delete().eq("id", id)).error), "Revenda excluída"),
+      saveBill: (input) =>
+        run(async () => {
+          if (!user) return;
+          if (!input.name.trim()) throw new Error("Informe o nome da conta");
+          if (input.amount <= 0) throw new Error("Informe um valor maior que zero");
+          const row = {
+            owner_id: user.id,
+            name: input.name.trim(),
+            kind: input.kind,
+            direction: input.direction,
+            amount: input.amount,
+            currency: input.currency,
+            due_date: input.due_date || null,
+            status: input.kind === "recorrente" ? "pendente" : input.status,
+            notes: input.notes.trim(),
+          };
+          const query = input.id ? db().from("gs_bills").update(row).eq("id", input.id) : db().from("gs_bills").insert(row);
+          raise((await query).error);
+        }, input.id ? "Conta atualizada" : "Conta criada"),
+      deleteBill: (id) =>
+        run(async () => raise((await db().from("gs_bills").delete().eq("id", id)).error), "Conta excluída"),
+      payBill: (id) =>
+        run(async () => {
+          if (!user) return;
+          const bill = bills.find((item) => item.id === id);
+          if (!bill) throw new Error("Conta não encontrada");
+          if (bill.status === "pago") return;
+          if (bill.amount <= 0) throw new Error("Informe um valor maior que zero");
+          raise(
+            (
+              await db().from("gs_transactions").insert({
+                owner_id: user.id,
+                bill_id: bill.id,
+                direction: bill.direction,
+                category: "conta",
+                amount: bill.amount,
+                currency: bill.currency,
+                description: `${bill.kind === "recorrente" ? "Conta recorrente" : "Conta única"} · ${bill.name}`,
+              })
+            ).error,
+          );
+          const nextDueDate = bill.kind === "recorrente" ? addMonths(bill.due_date || todayISO(), 1) : bill.due_date;
+          raise(
+            (
+              await db()
+                .from("gs_bills")
+                .update({
+                  status: bill.kind === "recorrente" ? "pendente" : "pago",
+                  due_date: nextDueDate,
+                })
+                .eq("id", bill.id)
+            ).error,
+          );
+        }, "Conta lançada no financeiro"),
       saveClient: (input, id) =>
         run(async () => {
           if (!user) return;
@@ -1077,6 +1155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     rules,
     clients,
     resellers,
+    bills,
     transactions,
     refresh,
     run,

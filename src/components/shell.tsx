@@ -11,6 +11,7 @@ import {
   Menu,
   MessageCircle,
   Package,
+  Receipt,
   Server,
   Smartphone,
   Store,
@@ -50,6 +51,7 @@ const groups = [
     label: "Financeiro",
     items: [
       { href: "/financeiro", label: "Visão Geral", icon: Wallet },
+      { href: "/financeiro/contas", label: "Contas", icon: Receipt },
       { href: "/financeiro/relatorios", label: "Relatórios", icon: BarChart3 },
     ],
   },

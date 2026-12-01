@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { clientStatus, convert, daysInMonth, localDay, monthKey, todayISO } from "@/lib/billing";
+import { addDays, clientStatus, convert, daysInMonth, displayDate, localDay, monthKey, todayISO } from "@/lib/billing";
 import { useApp } from "@/lib/store";
 import { BrazilMap } from "@/components/brazil-map";
 import { Money } from "@/components/money";
@@ -12,8 +12,7 @@ import { Button, Stat } from "@/components/ui";
 const COLORS = ["#2ee6c7", "#38bdf8", "#a78bfa", "#fbbf24", "#fb7185"];
 
 export default function DashboardPage() {
-  const { clients, transactions, servers, plans, settings, seedDemo, saving } = useApp();
-  const [banner, setBanner] = useState(true);
+  const { clients, resellers, bills, transactions, servers, plans, settings, seedDemo, saving } = useApp();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const today = todayISO();
@@ -78,12 +77,6 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-semibold text-white">Dashboard</h1>
         <p className="text-sm text-slate-400">Visão do mês, em {currency}.</p>
       </div>
-      {banner && settings && !settings.finance_pin_hash ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
-          <span>Proteja os valores com um PIN de 4 dígitos em Renovar Acesso.</span>
-          <button onClick={() => setBanner(false)} className="text-amber-200">fechar</button>
-        </div>
-      ) : null}
       {clients.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 p-5">
           <div className="text-white">Sua base ainda está vazia.</div>
@@ -98,6 +91,45 @@ export default function DashboardPage() {
         <Stat label="Total de clientes" value={clients.filter((client) => !client.archived).length} hint={`${createdToday.length} novos hoje`} />
         <Stat label="Clientes ativos" value={active.length} hint={`${dueToday.length} vencem hoje`} />
         <Stat label="Clientes vencidos" value={expired.length} hint="Fora de arquivados" />
+      </div>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Stat label="Total de revendas" value={resellers.length} />
+        <Stat label="Revendas em dia" value={resellers.filter((reseller) => !reseller.due_date || reseller.due_date >= today).length} hint="Sem data ou ainda não venceu" />
+        <Stat label="Revendas vencidas" value={resellers.filter((reseller) => reseller.due_date && reseller.due_date < today).length} />
+        <Stat
+          label="Entradas de revenda no mês"
+          value={<Money amount={transactions.filter((item) => item.direction === "entrada" && (item.reseller_id != null || item.category === "revenda") && localDay(item.occurred_at).startsWith(month)).reduce((sum, item) => sum + convert(item.amount, item.currency, currency, rate), 0)} from={currency} />}
+        />
+      </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        <WatchList
+          title="Revendas para acompanhar"
+          empty="Nenhuma revenda vencida ou a vencer em 30 dias."
+          rows={resellers
+            .filter((reseller) => reseller.due_date && reseller.due_date <= addDays(today, 30))
+            .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""))
+            .map((reseller) => ({
+              key: reseller.id,
+              title: reseller.name,
+              detail: reseller.due_date && reseller.due_date < today ? `Venceu em ${displayDate(reseller.due_date)}` : `Vence em ${displayDate(reseller.due_date)}`,
+              amount: reseller.price,
+              currency: reseller.currency,
+            }))}
+        />
+        <WatchList
+          title="Contas pendentes"
+          empty="Nenhuma conta pendente."
+          rows={bills
+            .filter((bill) => bill.status === "pendente")
+            .sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"))
+            .map((bill) => ({
+              key: bill.id,
+              title: bill.name,
+              detail: `${bill.kind === "recorrente" ? "Recorrente" : "Única"} · ${bill.direction === "saida" ? "a pagar" : "a receber"}${bill.due_date ? ` · ${displayDate(bill.due_date)}` : ""}`,
+              amount: bill.amount,
+              currency: bill.currency,
+            }))}
+        />
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         <Stat label="Entradas do mês" value={<Money amount={monthIncome} from={currency} />} />
@@ -170,6 +202,34 @@ export default function DashboardPage() {
           <div className="mb-2 text-sm font-medium">Clientes por estado</div>
           <BrazilMap counts={counts} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function WatchList({
+  title,
+  empty,
+  rows,
+}: {
+  title: string;
+  empty: string;
+  rows: { key: number; title: string; detail: string; amount: number; currency: "BRL" | "EUR" }[];
+}) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#10192e] p-4">
+      <div className="mb-3 text-sm font-medium text-white">{title}</div>
+      {rows.length === 0 ? <div className="text-sm text-slate-500">{empty}</div> : null}
+      <div className="space-y-2">
+        {rows.slice(0, 8).map((row) => (
+          <div key={row.key} className="flex items-center justify-between gap-3 text-sm">
+            <div>
+              <div className="text-white">{row.title}</div>
+              <div className="text-xs text-slate-500">{row.detail}</div>
+            </div>
+            <Money amount={row.amount} from={row.currency} />
+          </div>
+        ))}
       </div>
     </div>
   );
