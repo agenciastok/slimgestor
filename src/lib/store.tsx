@@ -16,6 +16,7 @@ import type {
   InvoiceStatus,
   Plan,
   Product,
+  Reseller,
   ServerPanel,
   Settings,
   Template,
@@ -195,17 +196,34 @@ function mapTx(row: Row): Transaction {
   return {
     id: num(row.id),
     client_id: idOrNull(row.client_id),
+    reseller_id: idOrNull(row.reseller_id),
     server_id: idOrNull(row.server_id),
     plan_id: idOrNull(row.plan_id),
     product_id: idOrNull(row.product_id),
     direction: str(row.direction) === "saida" ? "saida" : "entrada",
-    category: ["novo_cliente", "renovacao", "custo_servidor", "manual", "ativacao_app"].includes(category)
+    category: ["novo_cliente", "renovacao", "custo_servidor", "manual", "ativacao_app", "revenda"].includes(category)
       ? category
       : "manual",
     amount: num(row.amount),
     currency: (str(row.currency) || "BRL") as Currency,
     description: str(row.description),
     occurred_at: str(row.occurred_at),
+  };
+}
+
+function mapReseller(row: Row): Reseller {
+  return {
+    id: num(row.id),
+    name: str(row.name),
+    phone: str(row.phone),
+    username: str(row.username),
+    server_id: idOrNull(row.server_id),
+    plan_id: idOrNull(row.plan_id),
+    due_date: dateOrNull(row.due_date),
+    price: num(row.price),
+    currency: (str(row.currency) || "BRL") as Currency,
+    value_direction: str(row.value_direction) === "saida" ? "saida" : "entrada",
+    value_note: str(row.value_note),
   };
 }
 
@@ -276,6 +294,7 @@ type AppApi = {
   lines: string[];
   rules: BillingRule[];
   clients: Client[];
+  resellers: Reseller[];
   transactions: Transaction[];
   refresh: () => Promise<void>;
   unlock: (pin: string) => Promise<boolean>;
@@ -296,6 +315,8 @@ type AppApi = {
   deleteRule: (id: number) => Promise<void>;
   createDefaultRules: () => Promise<void>;
   saveClient: (input: ClientInput, id?: number) => Promise<void>;
+  saveReseller: (input: Omit<Reseller, "id"> & { id?: number }) => Promise<void>;
+  deleteReseller: (id: number) => Promise<void>;
   archiveClients: (ids: number[], archived: boolean) => Promise<void>;
   deleteClients: (ids: number[]) => Promise<void>;
   renewClient: (id: number, opts: { due: string; invoice: InvoiceStatus; planId?: number }) => Promise<Client>;
@@ -325,6 +346,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lines, setLines] = useState<string[]>(DEFAULT_LINES);
   const [rules, setRules] = useState<BillingRule[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [resellers, setResellers] = useState<Reseller[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const snap = useRef<Snapshot>({ servers: [], apps: [], clients: [], plans: [], transactions: [] });
   snap.current = { servers, apps, clients, plans, transactions };
@@ -342,7 +364,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       { onConflict: "owner_id,code", ignoreDuplicates: true },
     );
     raise(seededLines.error);
-    const [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, txRes] =
+    const [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, resellerRes, txRes] =
       await Promise.all([
         client.from("gs_servers").select("*").order("name"),
         client.from("gs_products").select("*").order("name"),
@@ -353,9 +375,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         client.from("gs_whatsapp_sessions").select("*").order("name"),
         client.from("gs_billing_rules").select("*").order("offset_days"),
         client.from("gs_clients").select("*").order("created_at", { ascending: false }).limit(3000),
+        client.from("gs_resellers").select("*").order("name"),
         client.from("gs_transactions").select("*").order("occurred_at", { ascending: false }).limit(5000),
       ]);
-    for (const result of [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, txRes]) {
+    for (const result of [serverRes, productRes, planRes, appRes, templateRes, lineRes, sessionRes, ruleRes, clientRes, resellerRes, txRes]) {
       raise(result.error);
     }
     let templateRows = (templateRes.data ?? []) as Row[];
@@ -386,6 +409,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSessions(((sessionRes.data ?? []) as Row[]).map(mapSession));
     setRules(((ruleRes.data ?? []) as Row[]).map(mapRule));
     setClients(((clientRes.data ?? []) as Row[]).map(mapClient));
+    setResellers(((resellerRes.data ?? []) as Row[]).map(mapReseller));
     setTransactions(((txRes.data ?? []) as Row[]).map(mapTx));
     setError("");
   }, [ownerId]);
@@ -549,6 +573,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       lines: lines.length ? lines : DEFAULT_LINES,
       rules,
       clients,
+      resellers,
       transactions,
       refresh,
       unlock: async (pin: string) => {
@@ -694,6 +719,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }));
           raise((await db().from("gs_billing_rules").insert(rows)).error);
         }, "Lembretes criados"),
+      saveReseller: (input) =>
+        run(async () => {
+          if (!user) return;
+          if (!input.name.trim()) throw new Error("Informe o nome da revenda");
+          const row = {
+            owner_id: user.id,
+            name: input.name.trim(),
+            phone: input.phone.trim(),
+            username: input.username.trim(),
+            server_id: input.server_id,
+            plan_id: input.plan_id,
+            due_date: input.due_date || null,
+            price: input.price || 0,
+            currency: input.currency,
+            value_direction: input.value_direction,
+            value_note: input.value_note.trim(),
+          };
+          if (input.id) {
+            raise((await db().from("gs_resellers").update(row).eq("id", input.id)).error);
+            return;
+          }
+          const inserted = await db().from("gs_resellers").insert(row).select("*").single();
+          raise(inserted.error);
+          const saved = mapReseller(inserted.data as Row);
+          if (saved.price <= 0) return;
+          raise(
+            (
+              await db().from("gs_transactions").insert({
+                owner_id: user.id,
+                reseller_id: saved.id,
+                server_id: saved.server_id,
+                plan_id: saved.plan_id,
+                direction: saved.value_direction,
+                category: "revenda",
+                amount: saved.price,
+                currency: saved.currency,
+                description: saved.value_note || `Revenda · ${saved.name}`,
+              })
+            ).error,
+          );
+        }, input.id ? "Revenda atualizada" : "Revenda criada"),
+      deleteReseller: (id) =>
+        run(async () => raise((await db().from("gs_resellers").delete().eq("id", id)).error), "Revenda excluída"),
       saveClient: (input, id) =>
         run(async () => {
           if (!user) return;
@@ -1008,6 +1076,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lines,
     rules,
     clients,
+    resellers,
     transactions,
     refresh,
     run,

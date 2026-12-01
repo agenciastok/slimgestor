@@ -162,6 +162,7 @@ export const CATEGORY_LABEL = {
   custo_servidor: "Custo do servidor",
   manual: "Lançamento manual",
   ativacao_app: "Custo de ativação",
+  revenda: "Revenda",
 };
 
 export const TEMPLATE_LABEL = {

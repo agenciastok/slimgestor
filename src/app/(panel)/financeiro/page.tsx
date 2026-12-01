@@ -9,10 +9,11 @@ import { Money } from "@/components/money";
 import { Badge, Button, ConfirmDialog, Field, Modal, PageHeader, Stat, fieldClass } from "@/components/ui";
 
 export default function FinancePage() {
-  const { transactions, clients, products, plans, servers, settings, addTransaction, deleteTransactions, saving } = useApp();
+  const { transactions, clients, resellers, products, plans, servers, settings, addTransaction, deleteTransactions, saving } = useApp();
   const [from, setFrom] = useState(todayISO().slice(0, 8) + "01");
   const [to, setTo] = useState(todayISO());
   const [direction, setDirection] = useState("todas");
+  const [origin, setOrigin] = useState("ambos");
   const [productId, setProductId] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
@@ -34,16 +35,18 @@ export default function FinancePage() {
       if (from && day < from) return false;
       if (to && day > to) return false;
       if (direction !== "todas" && item.direction !== direction) return false;
+      if (origin === "clientes" && (item.reseller_id != null || item.category === "revenda")) return false;
+      if (origin === "revendas" && item.reseller_id == null && item.category !== "revenda") return false;
       if (productId && String(item.product_id) !== productId) return false;
       if (search && !`${item.description}`.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
     });
-  }, [transactions, from, to, direction, productId, search]);
+  }, [transactions, from, to, direction, origin, productId, search]);
 
   const income = filtered.filter((item) => item.direction === "entrada").reduce((sum, item) => sum + convert(item.amount, item.currency, currency, rate), 0);
   const cost = filtered.filter((item) => item.direction === "saida").reduce((sum, item) => sum + convert(item.amount, item.currency, currency, rate), 0);
 
-  function projection(days: number) {
+  function clientProjection(days: number) {
     const start = todayISO();
     const end = addDays(start, days);
     return clients
@@ -57,8 +60,25 @@ export default function FinancePage() {
       }, 0);
   }
 
+  function resellerProjection(days: number) {
+    const start = todayISO();
+    const end = addDays(start, days);
+    return resellers
+      .filter((reseller) => reseller.due_date && reseller.due_date >= start && reseller.due_date <= end && reseller.price > 0)
+      .reduce((sum, reseller) => {
+        const amount = convert(reseller.price, reseller.currency, currency, rate);
+        return sum + (reseller.value_direction === "saida" ? -amount : amount);
+      }, 0);
+  }
+
+  function projection(days: number) {
+    const clientsPart = origin === "revendas" ? 0 : clientProjection(days);
+    const resellersPart = origin === "clientes" ? 0 : resellerProjection(days);
+    return clientsPart + resellersPart;
+  }
+
   function annual() {
-    return clients.filter((client) => !client.archived).reduce((sum, client) => {
+    const clientTotal = origin === "revendas" ? 0 : clients.filter((client) => !client.archived).reduce((sum, client) => {
       const months = creditCycles(plans.find((plan) => plan.id === client.plan_id)?.duration_months);
       const renewals = 12 / months;
       const net = convert(netAmount(client) * renewals, client.currency, currency, rate);
@@ -66,6 +86,13 @@ export default function FinancePage() {
       const serverCost = server ? convert(server.renewal_cost * 12, server.cost_currency, currency, rate) : 0;
       return sum + net - serverCost;
     }, 0);
+    const resellerTotal = origin === "clientes" ? 0 : resellers.reduce((sum, reseller) => {
+      if (reseller.price <= 0 || !reseller.due_date) return sum;
+      const months = creditCycles(plans.find((plan) => plan.id === reseller.plan_id)?.duration_months);
+      const amount = convert(reseller.price * (12 / months), reseller.currency, currency, rate);
+      return sum + (reseller.value_direction === "saida" ? -amount : amount);
+    }, 0);
+    return clientTotal + resellerTotal;
   }
 
   return (
@@ -73,7 +100,7 @@ export default function FinancePage() {
       <PageHeader
         icon={<Wallet size={18} />}
         title="Financeiro"
-        subtitle="Entradas dos clientes e o custo de cada renovação no servidor."
+        subtitle="Entradas e saídas de clientes e revendas. O filtro começa em ambos."
         tone="green"
         action={<Button onClick={() => setOpen(true)}><Plus size={16} /> Novo</Button>}
       />
@@ -85,9 +112,14 @@ export default function FinancePage() {
         <Stat label="Projeção mensal" value={<Money amount={projection(30)} from={currency} />} />
         <Stat label="Projeção anual" value={<Money amount={annual()} from={currency} />} hint="Se a base renovar o ano" />
       </div>
-      <div className="mb-4 grid gap-2 rounded-2xl border border-white/10 bg-[#10192e] p-4 md:grid-cols-5">
+      <div className="mb-4 grid gap-2 rounded-2xl border border-white/10 bg-[#10192e] p-4 md:grid-cols-3 xl:grid-cols-6">
         <input className={fieldClass} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
         <input className={fieldClass} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+        <select className={fieldClass} value={origin} onChange={(event) => setOrigin(event.target.value)}>
+          <option value="ambos">Ambos</option>
+          <option value="clientes">Clientes</option>
+          <option value="revendas">Revendas</option>
+        </select>
         <select className={fieldClass} value={direction} onChange={(event) => setDirection(event.target.value)}>
           <option value="todas">Todas</option>
           <option value="entrada">Entradas</option>
@@ -131,7 +163,11 @@ export default function FinancePage() {
                 </td>
                 <td className="py-3">
                   <div className="text-white">{item.description}</div>
-                  <div className="text-xs text-slate-500">{clients.find((client) => client.id === item.client_id)?.name ?? ""}</div>
+                  <div className="text-xs text-slate-500">
+                    {item.reseller_id
+                      ? resellers.find((reseller) => reseller.id === item.reseller_id)?.name ?? "Revenda"
+                      : clients.find((client) => client.id === item.client_id)?.name ?? ""}
+                  </div>
                 </td>
                 <td><Badge tone={item.direction === "entrada" ? "green" : "rose"}>{item.direction === "entrada" ? "Entrada" : "Saída"}</Badge></td>
                 <td><Money amount={item.amount} from={item.currency} /></td>

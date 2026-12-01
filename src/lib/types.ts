@@ -13,7 +13,8 @@ export type TxCategory =
   | "renovacao"
   | "custo_servidor"
   | "manual"
-  | "ativacao_app";
+  | "ativacao_app"
+  | "revenda";
 
 export type BillingTemplate =
   | "apos_vencimento"
@@ -177,6 +178,7 @@ export type ClientInput = {
 export type Transaction = {
   id: number;
   client_id: number | null;
+  reseller_id: number | null;
   server_id: number | null;
   plan_id: number | null;
   product_id: number | null;
@@ -186,6 +188,20 @@ export type Transaction = {
   currency: Currency;
   description: string;
   occurred_at: string;
+};
+
+export type Reseller = {
+  id: number;
+  name: string;
+  phone: string;
+  username: string;
+  server_id: number | null;
+  plan_id: number | null;
+  due_date: string | null;
+  price: number;
+  currency: Currency;
+  value_direction: TxDirection;
+  value_note: string;
 };
 
 export type BillingRule = {

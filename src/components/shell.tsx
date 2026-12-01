@@ -5,20 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   BarChart3,
-  Bell,
-  CalendarClock,
   CreditCard,
-  FlaskConical,
-  Gift,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageCircle,
-  MessageSquare,
   Package,
   Server,
   Smartphone,
+  Store,
   Tv,
   Upload,
   UserPlus,
@@ -34,11 +29,7 @@ import { formatMoney } from "@/lib/billing";
 const groups = [
   {
     label: "Gerenciamento",
-    items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/indique", label: "Indique & Ganhe", icon: Gift },
-      { href: "/acesso", label: "Renovar Acesso", icon: KeyRound },
-    ],
+    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
   },
   {
     label: "Clientes",
@@ -48,9 +39,12 @@ const groups = [
       { href: "/clientes/produtos", label: "Produtos", icon: Package },
       { href: "/clientes/aplicativos", label: "Aplicativos", icon: Smartphone },
       { href: "/clientes/indicacoes", label: "Indicações", icon: UserPlus },
-      { href: "/clientes/testes", label: "Testes", icon: FlaskConical },
       { href: "/clientes/importar", label: "Importar Clientes", icon: Upload },
     ],
+  },
+  {
+    label: "Revendas",
+    items: [{ href: "/revendas", label: "Listar / Criar", icon: Store }],
   },
   {
     label: "Financeiro",
@@ -58,17 +52,6 @@ const groups = [
       { href: "/financeiro", label: "Visão Geral", icon: Wallet },
       { href: "/financeiro/relatorios", label: "Relatórios", icon: BarChart3 },
     ],
-  },
-  {
-    label: "Cobranças",
-    items: [
-      { href: "/cobrancas", label: "Ativar Lembretes", icon: Bell },
-      { href: "/cobrancas/previa", label: "Prévia de Envios", icon: CalendarClock },
-    ],
-  },
-  {
-    label: "Mensagens",
-    items: [{ href: "/mensagens", label: "Templates", icon: MessageSquare }],
   },
   {
     label: "Integrações",
@@ -101,14 +84,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const nav = (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 px-4 py-5">
-        <div className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-cyan-300 to-emerald-400 text-base font-black text-slate-950">
-          S
-        </div>
-        <div>
-          <div className="text-sm font-semibold tracking-[0.14em] text-white">SLIM GESTOR</div>
-          <div className="text-[11px] text-slate-500">Painel {code}</div>
-        </div>
+      <div className="px-4 py-5">
+        <img src="/logo.png" alt="SLIM GESTOR" className="h-20 w-auto" />
+        <div className="mt-2 text-[11px] text-slate-500">Painel {code}</div>
       </div>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-6">
         {groups.map((group) => (
@@ -153,9 +131,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         ) : null}
         <div className="min-w-0">
           <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/10 bg-[#070b16]/90 px-4 py-3 backdrop-blur">
-            <button className="rounded-lg p-2 text-slate-300 md:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu">
-              {open ? <X size={18} /> : <Menu size={18} />}
-            </button>
+            <div className="flex items-center gap-1 md:hidden">
+              <button className="rounded-lg p-2 text-slate-300" onClick={() => setOpen(true)} aria-label="Abrir menu">
+                {open ? <X size={18} /> : <Menu size={18} />}
+              </button>
+              <img src="/logo.png" alt="SLIM GESTOR" className="h-10 w-auto" />
+            </div>
             <div className="text-xs text-slate-500">
               Cotação 1 EUR = {formatMoney(settings?.eur_to_brl ?? 6.2, "BRL")}
             </div>

@@ -37,14 +37,9 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-screen place-items-center bg-[#070b16] px-4">
       <form onSubmit={submit} className="w-full max-w-md rounded-3xl border border-white/10 bg-[#10192e] p-6 shadow-2xl">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-cyan-300 to-emerald-400 text-lg font-black text-slate-950">
-            S
-          </div>
-          <div>
-            <div className="text-lg font-semibold text-white">SLIM GESTOR</div>
-            <div className="text-sm text-slate-400">Clientes, cobrança e financeiro IPTV</div>
-          </div>
+        <div className="mb-6 text-center">
+          <img src="/logo.png" alt="SLIM GESTOR" className="mx-auto h-36 w-auto" />
+          <div className="mt-1 text-sm text-slate-400">Clientes, cobrança e financeiro IPTV</div>
         </div>
         <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-black/30 p-1 text-sm">
           <button type="button" onClick={() => setMode("entrar")} className={`rounded-lg py-2 ${mode === "entrar" ? "bg-cyan-400 text-slate-950" : "text-slate-300"}`}>
